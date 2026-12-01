@@ -111,7 +111,9 @@ const STATIC = {
 
 // ---------- Routeur ----------
 async function handle(req, res) {
-  const ip = req.socket.remoteAddress || '?';
+  // Derrière un proxy (Render), on prend la DERNIÈRE IP ajoutée : les précédentes sont falsifiables.
+  const xff = process.env.TRUST_PROXY === '1' && req.headers['x-forwarded-for'];
+  const ip = (xff ? xff.split(',').pop().trim() : req.socket.remoteAddress) || '?';
   if (rateLimited('all:' + ip, 300, 60_000)) return err(res, 429, 'Trop de requêtes');
 
   let url;
@@ -122,6 +124,7 @@ async function handle(req, res) {
     const [file, type] = STATIC[p];
     return send(res, 200, fs.readFileSync(path.join(PUBLIC_DIR, file)), type);
   }
+  if (req.method === 'GET' && p === '/health') return send(res, 200, { ok: true });
   if (!p.startsWith('/api/')) return err(res, 404, 'Introuvable');
 
   // Anti-CSRF n°1 : toute requête modifiante doit venir de la même origine
